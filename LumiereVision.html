@@ -1,0 +1,1648 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>Lumière Vision — AI optical assistant</title>
+<style>
+:root{
+  --paper:#f4efe2; --paper2:#fbf8f0; --ink:#241c3f; --purple:#4a3a9c; --purple2:#6a5ac4;
+  --pink:#f5a7c6; --pink2:#e2608f; --mint:#9edcca; --mint2:#5fc0a7;
+  --line:#e3dbca; --mut:#7f76a0; --glow:#ff3a4a;
+  --mono:ui-monospace,"SFMono-Regular","SF Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{
+  margin:0;background:
+    radial-gradient(900px 520px at 12% -8%, #ffe9f1 0%, rgba(255,233,241,0) 60%),
+    radial-gradient(900px 520px at 92% 4%, #dbf6ec 0%, rgba(219,246,236,0) 62%),
+    var(--paper);
+  color:var(--ink);overflow:hidden;
+  font-family:"Trebuchet MS","Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+.app{
+  position:fixed;inset:0;display:flex;flex-direction:column;
+  padding:calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 10px);
+  gap:10px;max-width:1080px;margin:0 auto;
+}
+/* ---------- top bar ---------- */
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px}
+.mark{display:grid;grid-template-columns:repeat(2,8px);grid-auto-rows:8px;gap:3px;flex:0 0 auto}
+.mark i{background:var(--pink);border-radius:2px}
+.mark i:nth-child(1){background:var(--mint)}
+.mark i:nth-child(4){background:var(--mint)}
+.brand b{display:block;font-size:17px;font-weight:800;letter-spacing:.01em;color:var(--purple);line-height:1.15}
+.brand .sub{display:block;font-size:10.5px;color:var(--mut);letter-spacing:.03em;margin-top:1px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{
+  font-size:10.5px;padding:4px 9px;border-radius:999px;border:1px solid var(--line);
+  color:var(--mut);background:#fff;white-space:nowrap
+}
+.chip.ok{color:#1c7a5d;border-color:#b8e6d5;background:#eaf8f2}
+.chip.warn{color:#8a6a12;border-color:#f0dfa6;background:#fdf5dc}
+.chip.bad{color:#9c2740;border-color:#f5c4d0;background:#fdecf1}
+/* ---------- stage ---------- */
+.stage{
+  position:relative;flex:1;min-height:0;border-radius:22px;overflow:hidden;background:#0e0c1b;
+  border:3px solid var(--purple);box-shadow:0 16px 34px rgba(74,58,156,.20);
+  touch-action:manipulation;
+}
+.media{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#0e0c1b}
+.hidden{display:none!important}
+#overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.hud{
+  position:absolute;left:10px;top:10px;z-index:5;pointer-events:none;
+  background:rgba(20,16,40,.72);backdrop-filter:blur(8px);
+  border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:9px 11px;
+  font-family:var(--mono);font-size:10.5px;line-height:1.6;color:#ded9f5;max-width:74%;
+}
+.hud b{color:#fff;font-weight:700}
+.hud .r{color:#ffc2d6}
+.hud .k{color:#a79fd0}
+.centerhint{
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;
+  text-align:center;pointer-events:none;transition:opacity .25s;
+}
+.centerhint .frame{
+  width:150px;height:150px;border:1px dashed rgba(255,255,255,.34);border-radius:20px;
+  margin:0 auto 12px;position:relative;
+}
+.centerhint .frame:before,.centerhint .frame:after{
+  content:"";position:absolute;left:50%;top:0;width:1px;height:19px;background:rgba(255,255,255,.4);transform:translateX(-50%);
+}
+.centerhint .frame:after{top:auto;bottom:0}
+.centerhint .frame span{
+  position:absolute;top:50%;left:0;width:19px;height:1px;background:rgba(255,255,255,.4);transform:translateY(-50%);
+}
+.centerhint .frame span.s2{left:auto;right:0}
+.centerhint p{margin:0;font-size:12px;color:#cfc9e8;letter-spacing:.02em}
+.toast{
+  position:absolute;left:50%;bottom:12px;transform:translate(-50%,14px);z-index:8;
+  background:rgba(28,22,54,.95);border:1px solid rgba(255,255,255,.14);color:#f4f1ff;
+  padding:8px 13px;border-radius:12px;font-size:12px;max-width:88%;text-align:center;
+  opacity:0;transition:.22s;pointer-events:none
+}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+/* ---------- controls ---------- */
+.controls{flex:0 0 auto;display:flex;flex-direction:column;gap:8px}
+.targetline{display:flex;align-items:center;gap:8px;font-size:12px}
+.targetline .tlabel{color:var(--mut);letter-spacing:.14em;font-size:10px;font-weight:700}
+.targetline .tval{
+  font-family:var(--mono);font-size:21px;font-weight:700;color:var(--purple);
+  min-width:54px;text-align:center;padding:2px 12px;border-radius:10px;
+  background:#fff;border:1px solid var(--line);line-height:1.3;
+  box-shadow:0 2px 0 #e7dfd0
+}
+.targetline .spacer{flex:1}
+.mini{
+  background:#fff;color:var(--purple);border:1px solid var(--line);border-radius:10px;
+  padding:7px 11px;font-size:11.5px;cursor:pointer;font-family:inherit;font-weight:600;
+  box-shadow:0 2px 0 #e7dfd0
+}
+.mini:active{transform:translateY(1px)}
+.inputrow{display:flex;gap:8px}
+.inputrow input{
+  flex:1;min-width:0;background:#fff;border:1px solid var(--line);border-radius:12px;
+  color:var(--ink);padding:11px 13px;font-size:14px;font-family:inherit;outline:none
+}
+.inputrow input::placeholder{color:#a9a1bf}
+.inputrow input:focus{border-color:var(--purple2);box-shadow:0 0 0 3px rgba(106,90,196,.14)}
+.go{
+  border:none;border-radius:12px;padding:0 18px;font-size:13.5px;font-weight:800;cursor:pointer;
+  background:var(--pink);color:#3b2a5f;font-family:inherit;
+  box-shadow:0 3px 0 #e08db2
+}
+.go:active{transform:translateY(2px);box-shadow:0 1px 0 #e08db2}
+.actionrow{display:flex;gap:9px;align-items:stretch}
+.mic{
+  flex:0 0 64px;border-radius:18px;border:none;cursor:pointer;font-size:23px;
+  background:var(--purple);color:#fff;
+  display:flex;align-items:center;justify-content:center;transition:.18s;
+  box-shadow:0 3px 0 #372a76
+}
+.mic.on{
+  background:var(--pink2);box-shadow:0 0 0 0 rgba(226,96,143,.55);animation:pulse 1.6s infinite
+}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(226,96,143,.5)}70%{box-shadow:0 0 0 16px rgba(226,96,143,0)}100%{box-shadow:0 0 0 0 rgba(226,96,143,0)}}
+.grid{flex:1;display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.grid button{
+  background:#fff;border:1px solid var(--line);color:var(--purple);border-radius:11px;
+  padding:9px 4px;font-size:11.5px;cursor:pointer;font-family:inherit;font-weight:600;
+  box-shadow:0 2px 0 #e7dfd0
+}
+.grid button:active{transform:translateY(1px)}
+.grid button.on{background:#fdeef4;border-color:var(--pink2);color:#b1285c;box-shadow:0 2px 0 #f0bcd0}
+.heard{
+  font-size:11px;color:var(--mut);height:15px;overflow:hidden;text-align:center;
+  font-family:var(--mono)
+}
+/* larger-text accessibility mode */
+body.bigtext .hud{font-size:12.5px;line-height:1.65}
+body.bigtext .grid button{font-size:13px;padding:11px 4px}
+body.bigtext .inputrow input{font-size:16px}
+body.bigtext .targetline .tval{font-size:26px}
+body.bigtext .chip{font-size:12px}
+/* ---------- sheets ---------- */
+.sheet{
+  position:fixed;inset:0;z-index:40;display:none;
+  background:rgba(36,28,63,.42);backdrop-filter:blur(4px)
+}
+.sheet.show{display:block}
+.card{
+  position:absolute;left:50%;bottom:0;transform:translateX(-50%);
+  width:min(520px,100%);max-height:86vh;overflow:auto;
+  background:var(--paper2);border:1px solid var(--line);border-radius:24px 24px 0 0;
+  padding:18px 18px calc(18px + env(safe-area-inset-bottom));
+  box-shadow:0 -10px 40px rgba(36,28,63,.18)
+}
+.card h3{margin:0 0 4px;font-size:16px;color:var(--purple)}
+.card p.lead{margin:0 0 14px;font-size:11.5px;color:var(--mut);line-height:1.6}
+.field{margin-bottom:12px}
+.field label{display:block;font-size:11px;color:var(--mut);margin-bottom:5px;letter-spacing:.04em}
+.field input,.field select{
+  width:100%;background:#fff;border:1px solid var(--line);border-radius:10px;
+  color:var(--ink);padding:9px 11px;font-size:13px;font-family:inherit;outline:none
+}
+.field input:focus,.field select:focus{border-color:var(--purple2)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #eee7d8}
+.row:last-child{border-bottom:none}
+.row .rl{font-size:12.5px;font-weight:600}
+.row .rd{font-size:10.5px;color:var(--mut);margin-top:2px;max-width:260px;line-height:1.5}
+.row select{
+  background:#fff;border:1px solid var(--line);border-radius:10px;color:var(--ink);
+  padding:7px;font-size:12px;font-family:inherit;width:120px
+}
+.sw{width:46px;height:26px;border-radius:99px;background:#ded7c7;position:relative;flex:0 0 auto;cursor:pointer;transition:.18s}
+.sw:after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:.18s;box-shadow:0 1px 3px rgba(0,0,0,.18)}
+.sw.on{background:var(--mint2)}
+.sw.on:after{left:23px}
+.btns{display:flex;gap:9px;margin-top:14px}
+.btns button{
+  flex:1;padding:11px;border-radius:12px;border:1px solid var(--line);background:#fff;
+  color:var(--purple);font-family:inherit;font-size:13px;cursor:pointer;font-weight:600;
+  box-shadow:0 2px 0 #e7dfd0
+}
+.btns button.primary{background:var(--pink);border:none;color:#3b2a5f;font-weight:800;box-shadow:0 3px 0 #e08db2}
+/* ---------- intro ---------- */
+.help{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:rgba(36,28,63,.5);padding:20px}
+.help .box{
+  max-width:440px;width:100%;background:var(--paper2);border:1px solid var(--line);
+  border-radius:24px;padding:22px;box-shadow:0 20px 60px rgba(36,28,63,.28)
+}
+.help h2{margin:0 0 2px;font-size:20px;color:var(--purple);letter-spacing:.01em}
+.help .tag{margin:0 0 14px;font-size:11.5px;color:var(--mut)}
+.flow{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+.step{background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 11px}
+.step b{display:block;font-size:11px;letter-spacing:.08em;color:var(--pink2);margin-bottom:3px}
+.step span{display:block;font-size:11px;color:#5f5679;line-height:1.5}
+.help .note{font-size:11px;color:var(--mut);line-height:1.6;margin:0 0 16px}
+.help button{
+  width:100%;padding:13px;border-radius:14px;border:none;background:var(--pink);color:#3b2a5f;
+  font-family:inherit;font-size:14.5px;font-weight:800;cursor:pointer;box-shadow:0 3px 0 #e08db2
+}
+@media (max-height:720px){
+  .centerhint .frame{width:110px;height:110px}
+  .hud{font-size:10px;padding:6px 8px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <div class="brand">
+      <span class="mark"><i></i><i></i><i></i><i></i></span>
+      <div>
+        <b>Lumière Vision</b>
+        <span class="sub">AI optical assistant — find the button, light it up</span>
+      </div>
+    </div>
+    <div class="chips">
+      <span class="chip" id="chipCam">Camera</span>
+      <span class="chip" id="chipOcr">Scanner</span>
+      <span class="chip" id="chipMic">Voice</span>
+    </div>
+  </div>
+
+  <div class="stage" id="stage">
+    <video id="video" class="media" playsinline muted autoplay></video>
+    <canvas id="demo" class="media hidden"></canvas>
+    <canvas id="still" class="media hidden"></canvas>
+    <canvas id="overlay"></canvas>
+
+    <div class="hud" id="hud">
+      <div><span class="k">button</span> <b id="hudTarget">—</b> <span class="k" id="hudSrc"></span></div>
+      <div><span class="k">center</span> <span id="hudPx">—</span></div>
+      <div><span class="k">norm</span> <span id="hudNorm">—</span></div>
+      <div><span class="k">aim</span> <span id="hudAim">—</span></div>
+    </div>
+
+    <div class="centerhint" id="centerHint">
+      <div class="frame"><span></span><span class="s2"></span></div>
+      <p>Point at the panel, then say “where is button 5”</p>
+    </div>
+
+    <div class="toast" id="toast"></div>
+  </div>
+
+  <div class="controls">
+    <div class="targetline">
+      <span class="tlabel">TARGET</span>
+      <span class="tval" id="targetVal">—</span>
+      <span class="spacer"></span>
+      <button class="mini" id="btnCopy">Copy coordinates</button>
+      <button class="mini" id="btnClear">Clear</button>
+    </div>
+
+    <form class="inputrow" id="form" autocomplete="off">
+      <input id="textInput" inputmode="numeric" placeholder="Type a button — 7 / 12 / G / B1" autocomplete="off">
+      <button class="go" type="submit">Locate</button>
+    </form>
+
+    <div class="actionrow">
+      <button class="mic" id="btnMic" aria-label="Voice input">🎤</button>
+      <div class="grid">
+        <button id="btnScan">Scan again</button>
+        <button id="btnTeach">Tap to pinpoint</button>
+        <button id="btnFreeze">Freeze frame</button>
+        <button id="btnTorch">Torch</button>
+        <button id="btnDemo">Demo panel</button>
+        <button id="btnSettings">Settings</button>
+      </div>
+    </div>
+    <div class="heard" id="heard"></div>
+  </div>
+</div>
+
+<!-- ============ settings ============ -->
+<div class="sheet" id="sheetSettings">
+  <div class="card">
+    <h3>Settings</h3>
+    <p class="lead">Recognition runs on the built-in OCR scanner by default — no account, nothing leaves the device. Add any OpenAI-compatible vision endpoint to let a vision model read worn, angled or low-contrast panels.</p>
+
+    <div class="row"><div><div class="rl">Speech language</div><div class="rd">Language the mic listens for</div></div>
+      <select id="selLang">
+        <option value="en-US">English</option>
+        <option value="zh-CN">中文</option>
+      </select>
+    </div>
+    <div class="row"><div><div class="rl">Speak the result</div><div class="rd">Reads the button and where it sits on the panel</div></div>
+      <div class="sw on" id="swVoice"></div>
+    </div>
+    <div class="row"><div><div class="rl">Re-scan when lost</div><div class="rd">Re-detects automatically if the glow drifts off the button</div></div>
+      <div class="sw on" id="swAuto"></div>
+    </div>
+    <div class="row"><div><div class="rl">Larger text</div><div class="rd">Bigger labels and readouts for low vision</div></div>
+      <div class="sw" id="swBig"></div>
+    </div>
+    <div class="row"><div><div class="rl">Glow colour</div><div class="rd">Pick the colour your eyes lock onto fastest</div></div>
+      <select id="selGlow">
+        <option value="red">Red</option>
+        <option value="pink">Pink</option>
+        <option value="amber">Amber</option>
+        <option value="white">White</option>
+      </select>
+    </div>
+
+    <div class="field" style="margin-top:14px">
+      <label>Vision endpoint (optional)</label>
+      <input id="inEndpoint" placeholder="https://api.openai.com/v1/chat/completions">
+    </div>
+    <div class="field">
+      <label>API key (optional — stored only in this browser)</label>
+      <input id="inKey" type="password" placeholder="sk-...">
+    </div>
+    <div class="field">
+      <label>Model</label>
+      <input id="inModel" placeholder="gpt-4o-mini">
+    </div>
+    <div class="field">
+      <label>Camera horizontal field of view (for aim angles, default 60°)</label>
+      <input id="inFov" inputmode="numeric" placeholder="60">
+    </div>
+
+    <div class="btns">
+      <button id="btnSettingsClose">Close</button>
+      <button class="primary" id="btnSettingsSave">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ intro ============ -->
+<div class="help" id="help">
+  <div class="box">
+    <h2>Lumière Vision</h2>
+    <p class="tag">An AI-powered optical assistant for visual impairment</p>
+    <div class="flow">
+      <div class="step"><b>1 · VOICE</b><span>Ask: “Where is elevator button 2?”</span></div>
+      <div class="step"><b>2 · SCAN</b><span>The camera reads the panel in front of you.</span></div>
+      <div class="step"><b>3 · COORDINATES</b><span>The target button's position is measured.</span></div>
+      <div class="step"><b>4 · GLOW</b><span>A bright light glow marks the button.</span></div>
+    </div>
+    <p class="note">If the scanner is unsure, tap <b>Tap to pinpoint</b> and touch the button once — the glow will then follow it. No camera handy? <b>Demo panel</b> runs the whole flow on a simulated elevator.</p>
+    <button id="btnStart">Start</button>
+  </div>
+</div>
+
+<script>
+/* =========================================================================
+   RED DOT — camera + voice object localizer for button panels
+   ========================================================================= */
+(function(){
+'use strict';
+
+/* ---------------- utils ---------------- */
+const $ = id => document.getElementById(id);
+const clamp = (v,a,b)=> v<a?a:(v>b?b:v);
+const now = ()=> performance.now();
+function roundRect(c,x,y,w,h,r){
+  r = Math.min(r, w/2, h/2);
+  c.beginPath();
+  c.moveTo(x+r,y);
+  c.arcTo(x+w,y,x+w,y+h,r);
+  c.arcTo(x+w,y+h,x,y+h,r);
+  c.arcTo(x,y+h,x,y,r);
+  c.arcTo(x,y,x+w,y,r);
+  c.closePath();
+}
+function errMsg(e){
+  const n = e && e.name || '';
+  if(n==='NotAllowedError'||n==='SecurityError') return 'permission denied';
+  if(n==='NotFoundError'||n==='DevicesNotFoundError') return 'no camera found';
+  if(n==='NotReadableError') return 'camera is busy in another app';
+  if(n==='OverconstrainedError') return 'camera rejected these settings';
+  return (e && (e.message||e.name)) || String(e);
+}
+
+/* ---------------- state ---------------- */
+const S = {
+  target:null,
+  lock:null,          // {box:{x,y,w,h} in analysis px, label, conf, source, patch, lost}
+  frozen:false,
+  demo:false,
+  demoBuilt:false,
+  listening:false,
+  autoRescan:true,
+  voiceFeedback:true,
+  lang:'en-US',
+  hfov:60,
+  teach:false,
+  torch:false,
+  torchCapable:false,
+  busy:false,
+  lastDetectAt:0,
+  vision:{endpoint:'', key:'', model:'gpt-4o-mini'},
+  glow:'red',
+  bigText:false,
+  last:null           // last result payload
+};
+
+/* persisted settings */
+(function loadSettings(){
+  try{
+    const raw = localStorage.getItem('reddot.settings');
+    if(!raw) return;
+    const o = JSON.parse(raw);
+    if(o.autoRescan===false) S.autoRescan=false;
+    if(o.voiceFeedback===false) S.voiceFeedback=false;
+    if(o.lang) S.lang=o.lang;
+    if(o.hfov) S.hfov=o.hfov;
+    if(o.vision) S.vision = Object.assign(S.vision,o.vision);
+    if(o.glow) S.glow = o.glow;
+    if(o.bigText===true) S.bigText = true;
+  }catch(e){}
+})();
+function saveSettings(){
+  try{ localStorage.setItem('reddot.settings', JSON.stringify({
+    autoRescan:S.autoRescan, voiceFeedback:S.voiceFeedback, lang:S.lang, hfov:S.hfov,
+    vision:S.vision, glow:S.glow, bigText:S.bigText
+  })); }catch(e){}
+}
+
+/* ---------------- dom ---------------- */
+const stage = $('stage'), video = $('video'), overlay = $('overlay'), octx = overlay.getContext('2d');
+const demoCanvas = $('demo'), stillCanvas = $('still');
+const hudTarget=$('hudTarget'), hudSrc=$('hudSrc'), hudPx=$('hudPx'), hudNorm=$('hudNorm'), hudAim=$('hudAim');
+const centerHint=$('centerHint'), heard=$('heard'), toastEl=$('toast');
+const targetVal=$('targetVal');
+const chipCam=$('chipCam'), chipOcr=$('chipOcr'), chipMic=$('chipMic');
+const btnMic=$('btnMic');
+/* glow colours the user can pick — some eyes lock onto red, some onto pink or white */
+const GLOW = { red:[255,58,74], pink:[255,74,150], amber:[255,172,32], white:[255,252,244] };
+
+let camStream = null;
+const dpr = Math.min(window.devicePixelRatio||1, 2);
+
+function setChip(el, text, kind){
+  el.textContent = text;
+  el.className = 'chip' + (kind? ' '+kind:'');
+}
+let toastTimer=null;
+function showToast(msg, ms){
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>toastEl.classList.remove('show'), ms||2600);
+}
+
+/* ---------------- camera ---------------- */
+async function initCamera(){
+  if(S.demo) return;
+  setChip(chipCam,'Camera…','warn');
+  try{
+    if(camStream) camStream.getTracks().forEach(t=>t.stop());
+    camStream = await navigator.mediaDevices.getUserMedia({
+      audio:false,
+      video:{ facingMode:{ideal:'environment'}, width:{ideal:1280}, height:{ideal:720} }
+    });
+    video.srcObject = camStream;
+    await video.play().catch(()=>{});
+    setChip(chipCam,'Camera ✓','ok');
+    inspectTorch();
+  }catch(e){
+    setChip(chipCam,'No camera','bad');
+    showToast('Camera unavailable: '+errMsg(e)+' — try the demo panel.', 5200);
+  }
+}
+function inspectTorch(){
+  try{
+    const track = camStream && camStream.getVideoTracks()[0];
+    const cap = track && track.getCapabilities ? track.getCapabilities() : {};
+    S.torchCapable = !!(cap && cap.torch);
+    $('btnTorch').style.opacity = S.torchCapable? '1':'.45';
+  }catch(e){ S.torchCapable=false; }
+}
+async function toggleTorch(){
+  if(!S.torchCapable) return showToast('This camera has no torch');
+  try{
+    S.torch = !S.torch;
+    await camStream.getVideoTracks()[0].applyConstraints({advanced:[{torch:S.torch}]});
+    $('btnTorch').classList.toggle('on', S.torch);
+    showToast(S.torch? 'Torch on':'Torch off', 1400);
+  }catch(e){ showToast('Torch failed: '+errMsg(e)); }
+}
+
+/* ---------------- frame source ---------------- */
+const A = document.createElement('canvas');
+const actx = A.getContext('2d', {willReadFrequently:true});
+
+function activeSource(){
+  if(S.frozen && stillCanvas.width) return {el:stillCanvas, w:stillCanvas.width, h:stillCanvas.height};
+  if(S.demo) return {el:demoCanvas, w:demoCanvas.width, h:demoCanvas.height};
+  if(video.videoWidth) return {el:video, w:video.videoWidth, h:video.videoHeight};
+  return null;
+}
+function syncMediaVisibility(){
+  video.classList.toggle('hidden', S.demo || S.frozen);
+  demoCanvas.classList.toggle('hidden', !S.demo || S.frozen);
+  stillCanvas.classList.toggle('hidden', !S.frozen);
+  if(S.frozen && stillCanvas.width) return;
+  if(S.demo) demoCanvas.classList.remove('hidden');
+}
+
+function grabFrame(){
+  const src = activeSource();
+  if(!src || !src.w) return null;
+  const W = 640, H = Math.max(2, Math.round(640 * src.h / src.w));
+  if(A.width!==W || A.height!==H){ A.width=W; A.height=H; }
+  try{ actx.drawImage(src.el, 0,0, W,H); }catch(e){ return null; }
+  const img = actx.getImageData(0,0,W,H);
+  const gray = new Uint8ClampedArray(W*H);
+  const d = img.data;
+  for(let i=0,j=0;i<d.length;i+=4,j++){
+    gray[j] = (d[i]*0.299 + d[i+1]*0.587 + d[i+2]*0.114);
+  }
+  return {canvas:A, ctx:actx, w:W, h:H, gray};
+}
+
+/* ---------------- template tracker ---------------- */
+const PSIZE = 22;   // patch grid
+function makePatch(gray, gw, gh, box){
+  const d = new Float32Array(PSIZE*PSIZE);
+  const sx = box.w/(PSIZE-1), sy = box.h/(PSIZE-1);
+  let k=0, sum=0, sq=0;
+  for(let j=0;j<PSIZE;j++){
+    const yy = clamp(Math.round(box.y + j*sy), 0, gh-1)*gw;
+    for(let i=0;i<PSIZE;i++){
+      const xx = clamp(Math.round(box.x + i*sx), 0, gw-1);
+      const v = gray[yy+xx];
+      d[k++] = v; sum+=v; sq+=v*v;
+    }
+  }
+  const mean = sum/d.length;
+  const varr = sq - sum*sum/d.length;
+  if(varr < 20) return null;                 // flat area: nothing to track
+  let norm=0;
+  for(let i=0;i<d.length;i++){ d[i] -= mean; norm += d[i]*d[i]; }
+  norm = Math.sqrt(norm);
+  if(!norm) return null;
+  for(let i=0;i<d.length;i++) d[i] /= norm;
+  return {d, size:PSIZE};
+}
+function matchAt(gray, gw, gh, box, ox, oy, patch){
+  const step = patch.size;
+  const sx = box.w/(step-1), sy = box.h/(step-1);
+  if(ox<0 || oy<0 || ox+box.w>=gw || oy+box.h>=gh) return -1;
+  let sum=0, sq=0;
+  for(let j=0;j<step;j++){
+    const base = Math.round(oy + j*sy)*gw;
+    for(let i=0;i<step;i++){
+      const v = gray[base + Math.round(ox + i*sx)];
+      sum += v; sq += v*v;
+    }
+  }
+  const n = step*step;
+  const varr = sq - sum*sum/n;
+  if(varr < 20) return -1;
+  const mean = sum/n;
+  let dot=0, k=0;
+  for(let j=0;j<step;j++){
+    const base = Math.round(oy + j*sy)*gw;
+    for(let i=0;i<step;i++){
+      dot += patch.d[k++] * (gray[base + Math.round(ox + i*sx)] - mean);
+    }
+  }
+  return dot/Math.sqrt(varr);
+}
+function track(gray, gw, gh){
+  const L = S.lock; if(!L || !L.patch) return;
+  const b = L.box;
+  const rx = Math.max(10, b.w*0.7), ry = Math.max(10, b.h*0.7);
+  const x0 = Math.max(0, Math.round(b.x-rx)), x1 = Math.min(gw-b.w-2, Math.round(b.x+rx));
+  const y0 = Math.max(0, Math.round(b.y-ry)), y1 = Math.min(gh-b.h-2, Math.round(b.y+ry));
+  let best=-2, bx=b.x, by=b.y;
+  const stride = 3;
+  for(let y=y0;y<=y1;y+=stride){
+    for(let x=x0;x<=x1;x+=stride){
+      const s = matchAt(gray,gw,gh,b,x,y,L.patch);
+      if(s>best){best=s;bx=x;by=y;}
+    }
+  }
+  if(best > 0.4){
+    for(let dy=-3;dy<=3;dy++){
+      for(let dx=-3;dx<=3;dx++){
+        const x=bx+dx, y=by+dy;
+        if(x<0||y<0||x+b.w>=gw||y+b.h>=gh) continue;
+        const s = matchAt(gray,gw,gh,b,x,y,L.patch);
+        if(s>best){best=s;bx=x;by=y;}
+      }
+    }
+  }
+  if(best > 0.55){
+    b.x=bx; b.y=by; L.lost=0; L.score=best;
+  }else{
+    L.lost=(L.lost||0)+1; L.score=best;
+  }
+}
+
+/* ---------------- target parsing ---------------- */
+function zhNum(s){
+  if(!s) return '';
+  const map={'零':0,'〇':0,'一':1,'二':2,'两':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9};
+  if(s==='十') return '10';
+  let total='';
+  if(s.indexOf('十')>=0){
+    const parts = s.split('十');
+    const tens = parts[0]? map[parts[0]] : 1;
+    const ones = parts[1]? map[parts[1]] : 0;
+    return String((tens||0)*10 + (ones||0));
+  }
+  for(const ch of s){ if(map[ch]!==undefined) total += map[ch]; }
+  return total;
+}
+const EN_NUM = {
+  ZERO:0, ONE:1, TWO:2, THREE:3, FOUR:4, FIVE:5, SIX:6, SEVEN:7, EIGHT:8, NINE:9,
+  TEN:10, ELEVEN:11, TWELVE:12, THIRTEEN:13, FOURTEEN:14, FIFTEEN:15, SIXTEEN:16,
+  SEVENTEEN:17, EIGHTEEN:18, NINETEEN:19
+};
+const EN_TENS = { TWENTY:20, THIRTY:30, FORTY:40, FIFTY:50, SIXTY:60, SEVENTY:70, EIGHTY:80, NINETY:90 };
+
+function normalizeTarget(text){
+  if(!text) return '';
+  let t = String(text).toUpperCase().replace(/[，。,.!！?？、:：]/g,' ');
+  // filler words first, so "floor seven" survives as "seven"
+  t = t.replace(/楼层|层|楼|号|键|按钮|请到|我要去|大堂|大厅|电梯/g, ' ');
+  t = t.replace(/\b(FLOOR|LEVEL|STOREY|STORY|BUTTON|PRESS|PUSH|TAKING|TAKE|BRING|GOING|GO|GET|WHERE|WHICH|WHAT|TO|PLEASE|CAN|COULD|YOU|ME|MY|WE|OUR|I|WANT|NEED|THE|A|AN|IS|IT|THAT|THIS|UP|DOWN|VISIT|FRIEND|AND|ELEVATOR|LIFT)\b/g, ' ');
+  t = t.replace(/[零〇一二两三四五六七八九十]+/g, m=>zhNum(m));
+  // english tens + unit ("twenty one")
+  t = t.replace(/\b(TWENTY|THIRTY|FORTY|FIFTY|SIXTY|SEVENTY|EIGHTY|NINETY)[\s-]+(ONE|TWO|THREE|FOUR|FIVE|SIX|SEVEN|EIGHT|NINE)\b/g,
+    (m,a,b)=> String(EN_TENS[a] + EN_NUM[b]));
+  // standalone english number words
+  t = t.replace(/\b(ZERO|ONE|TWO|THREE|FOUR|FIVE|SIX|SEVEN|EIGHT|NINE|TEN|ELEVEN|TWELVE|THIRTEEN|FOURTEEN|FIFTEEN|SIXTEEN|SEVENTEEN|EIGHTEEN|NINETEEN|TWENTY|THIRTY|FORTY|FIFTY|SIXTY|SEVENTY|EIGHTY|NINETY)\b/g,
+    m => String(EN_NUM[m] !== undefined ? EN_NUM[m] : EN_TENS[m]));
+  t = t.replace(/LOBBY|GROUND|MAIN|大堂|大厅/g,'G');
+  t = t.replace(/地下|负|BASEMENT|CELLAR/g,'B');
+  t = t.replace(/PARKING|车库|停车/g,'P');
+  t = t.replace(/MEZZANINE|MEZZ/g,'M');
+  t = t.replace(/[^0-9A-Z]/g,'');
+  t = t.replace(/^F(\d+)$/,'$1');
+  t = t.replace(/^(\d+)F$/,'$1');
+  t = t.replace(/^(\d+)ST$/,'$1');
+  return t.slice(0,6);
+}
+function labelVariants(t){
+  const v = new Set([t]);
+  if(/^\d+$/.test(t)){
+    const n = String(parseInt(t,10));
+    [n, n+'F', 'F'+n, n.padStart(2,'0')].forEach(x=>v.add(x));
+  }
+  if(/^([BP])(\d+)$/.test(t)){
+    const m = t.match(/^([BP])(\d+)$/);
+    /* NOTE: the bare digit is deliberately *not* an alias of "B2"/"P2". Glowing floor 2
+       when the rider asked for basement 2 is worse than reporting "not found". */
+    v.add(m[2]+m[1]); v.add(m[1]+m[2]);
+    v.add('-'+m[2]);
+    v.add(m[1]==='B'? 'P'+m[2] : 'B'+m[2]);
+  }
+  if(t==='G'){ ['G','GF','LOBBY','L','GROUND','1F'].forEach(x=>v.add(x)); }
+  if(t==='M'){ ['M','MZ','MEZZ','MEZZANINE'].forEach(x=>v.add(x)); }
+  return [...v];
+}
+function scoreWord(raw, target){
+  const w = String(raw||'').toUpperCase().replace(/[^0-9A-Z]/g,'');
+  const t = target;
+  if(!w) return 0;
+  if(w === t) return 100;
+  if(/^\d+$/.test(t)){
+    let digits = w;
+    if(/^F\d{1,3}$/.test(w)) digits = w.slice(1);
+    if(/^\d{1,3}$/.test(digits)) return (parseInt(digits,10)===parseInt(t,10)) ? 94 : 0;
+    if(/^\d{1,3}F$/.test(w)) return (parseInt(w,10)===parseInt(t,10)) ? 90 : 0;
+    return 0;
+  }
+  if(w===t+'F' || w==='F'+t) return 90;
+  const aliases = labelVariants(t);
+  if(aliases.indexOf(w)>=0) return 88;
+  if(w.length>=2 && (w.indexOf(t)>=0)) return 62;
+  return 0;
+}
+
+/* ---------------- detection: OCR ---------------- */
+let ocrWorker = null, ocrLoading = false, tessLoading = false;
+
+function loadTesseract(){
+  if(window.Tesseract) return Promise.resolve();
+  if(tessLoading) return new Promise(r=>{ const i=setInterval(()=>{ if(window.Tesseract){clearInterval(i);r();} },200); });
+  tessLoading = true;
+  return new Promise((resolve,reject)=>{
+    const s = document.createElement('script');
+    s.src = 'https://fastly.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+    s.onload = ()=>{ tessLoading=false; resolve(); };
+    s.onerror = ()=>{ tessLoading=false; reject(new Error('Scanner engine failed to load')); };
+    document.head.appendChild(s);
+  });
+}
+async function ensureOCR(){
+  if(ocrWorker) return ocrWorker;
+  if(ocrLoading) return null;
+  ocrLoading = true;
+  setChip(chipOcr,'Loading scanner…','warn');
+  try{
+    await loadTesseract();
+    ocrWorker = await Tesseract.createWorker('eng', 1, {
+      logger: m=>{
+        if(m && /loading|initializ/i.test(m.status||'')) setChip(chipOcr,'Loading scanner…','warn');
+      }
+    });
+    await ocrWorker.setParameters({
+      tessedit_char_whitelist:'0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ',
+      tessedit_pageseg_mode:'11'          // sparse text: scattered panel labels
+    });
+    setChip(chipOcr,'Scanner ✓','ok');
+    return ocrWorker;
+  }catch(e){
+    ocrWorker = null;
+    setChip(chipOcr,'Scanner off','bad');
+    throw e;
+  }finally{
+    ocrLoading = false;
+  }
+}
+
+function prepForOCR(frame){
+  const scale = 1.7;
+  const PAD = 28;                       // white margin: Tesseract segments much better with one
+  const w = Math.min(1500, Math.round(frame.w*scale));
+  const h = Math.round(w*frame.h/frame.w);
+  const c = document.createElement('canvas');
+  c.width = w + PAD*2; c.height = h + PAD*2;
+  const cx = c.getContext('2d');
+  cx.fillStyle = '#fff'; cx.fillRect(0,0,c.width,c.height);
+  cx.drawImage(frame.canvas, PAD, PAD, w, h);
+  const img = cx.getImageData(0,0,c.width,c.height), p = img.data;
+  const n = c.width*c.height, g = new Uint8ClampedArray(n);
+  const hist = new Uint32Array(256);
+  let sum = 0;
+  for(let i=0,j=0;i<p.length;i+=4,j++){
+    const v = (p[i]*0.299+p[i+1]*0.587+p[i+2]*0.114)|0;
+    g[j]=v; hist[v]++; sum += v;
+  }
+  const mean = sum/n;
+  /* ---- illumination normalisation (the "adaptive brightness" stage) ----
+     Dividing the frame by a heavily blurred copy of itself cancels dim hallways, glare
+     hotspots and the corner vignette, so one exposure curve behaves the same in every
+     lobby — and it keeps the page light-on-average, which is the polarity tesseract reads
+     best. The background is estimated on a ~1/48 scale map and scaled back up. */
+  const bw2 = Math.max(6, Math.round(c.width/48)), bh2 = Math.max(6, Math.round(c.height/48));
+  const bc = document.createElement('canvas'); bc.width=bw2; bc.height=bh2;
+  const bxc = bc.getContext('2d');
+  bxc.imageSmoothingEnabled = true; bxc.drawImage(c,0,0,bw2,bh2);
+  const sc = document.createElement('canvas'); sc.width=c.width; sc.height=c.height;
+  const sxc = sc.getContext('2d');
+  sxc.imageSmoothingEnabled = true; sxc.drawImage(bc,0,0,c.width,c.height);
+  const bd = sxc.getImageData(0,0,c.width,c.height).data;
+  /* very dark frame? lift it with a gamma so the digits survive binarisation */
+  const lift = mean < 60 ? 0.78 : (mean < 105 ? 0.9 : 1);
+  const lut = new Uint8ClampedArray(256);
+  for(let v=0; v<256; v++) lut[v] = lift===1? v : Math.pow(v/255, lift)*255;
+  for(let j=0;j<n;j++){
+    const bgv = Math.max(34, bd[j*4]*0.299 + bd[j*4+1]*0.587 + bd[j*4+2]*0.114);
+    let v = g[j]*232/bgv - 8;
+    v = v<0?0:(v>255?255:v);
+    v = lut[v|0];
+    const o=j*4;
+    p[o]=p[o+1]=p[o+2]=v; p[o+3]=255;
+  }
+  cx.putImageData(img,0,0);
+  return {canvas:c, sx: frame.w/w, sy: frame.h/h, padx:PAD, pady:PAD};
+}
+
+function collectWords(node, out, seen, depth){
+  depth = depth||0;
+  if(!node || depth>9) return out;
+  if(Array.isArray(node)){ for(const it of node) collectWords(it,out,seen,depth+1); return out; }
+  if(typeof node!=='object') return out;
+  if(node.text && node.bbox && typeof node.bbox.x0==='number'){
+    const key = String(node.text).trim()+'|'+node.bbox.x0+','+node.bbox.y0;
+    if(!seen.has(key)){
+      seen.add(key);
+      out.push({text:String(node.text).trim(), bbox:node.bbox, conf:(node.confidence!=null?node.confidence:(node.conf||0))});
+    }
+  }
+  ['words','lines','paragraphs','blocks','symbols'].forEach(k=>{
+    if(node[k]) collectWords(node[k],out,seen,depth+1);
+  });
+  return out;
+}
+
+/* OCR reports both "B1" and the "1" glyph inside it. A glyph that sits shoulder to
+   shoulder with another glyph belongs to a multi-character label, so it must not answer
+   for a single-digit request — while a standalone button digit (big gaps) stays. */
+function dropFragments(words){
+  const clean = t => String(t||'').replace(/[^0-9A-Z]/gi,'');
+  const list = words.filter(w=>clean(w.text));
+  return list.filter(w=>{
+    const b = w.bbox, wt = clean(w.text);
+    if(wt.length > 1) return true;
+    const gapTol = Math.max(3, (b.x1-b.x0)*0.9);
+    for(const o of list){
+      if(o === w) continue;
+      const ob = o.bbox;
+      const vOverlap = Math.min(b.y1, ob.y1) - Math.max(b.y0, ob.y0);
+      if(vOverlap < (b.y1-b.y0)*0.55) continue;
+      const gap = ob.x0 >= b.x1 ? ob.x0 - b.x1 : (b.x0 - ob.x1);
+      if(gap >= 0 && gap <= gapTol) return false;
+    }
+    return true;
+  });
+}
+
+function candidateBoxes(words){
+  const out = [];
+  for(const w of words){
+    const bw = w.bbox.x1-w.bbox.x0, bh = w.bbox.y1-w.bbox.y0;
+    if(bw<18 || bh<18 || bw>220 || bh>220) continue;
+    const ar = bw/bh;
+    if(ar<0.55 || ar>1.8) continue;
+    const cx = (w.bbox.x0+w.bbox.x1)/2, cy = (w.bbox.y0+w.bbox.y1)/2;
+    if(!out.some(o=>Math.abs(o.cx-cx)<bw*0.55 && Math.abs(o.cy-cy)<bh*0.55)){
+      out.push({cx, cy, s:Math.max(bw,bh)});
+    }
+  }
+  const sref = out.length? out[0].s : 40;
+  const bucket = Math.max(16, sref*0.85);
+  out.sort((a,b)=> (Math.round(a.cy/bucket)-Math.round(b.cy/bucket)) || (a.cx-b.cx));
+  return out;
+}
+
+/* pass 2: every button rim reads as "0" for OCR, so crop each button's inner disc
+   into one montage and read the glyphs only. Returns a hit in the pre-image space. */
+async function discRead(worker, pre, cands){
+  const TW=180, TH=180, GUT=12, COLS=5;
+  const rows = Math.ceil(cands.length/COLS);
+  const c = document.createElement('canvas');
+  c.width = COLS*(TW+GUT)+GUT; c.height = rows*(TH+GUT)+GUT;
+  const x = c.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0,0,c.width,c.height);
+  cands.forEach((p,i)=>{
+    const col=i%COLS, row=Math.floor(i/COLS);
+    const side = p.s*0.64;
+    x.drawImage(pre.canvas, p.cx-side/2, p.cy-side/2, side, side,
+      GUT+col*(TW+GUT), GUT+row*(TH+GUT), TW, TH);
+  });
+  await worker.setParameters({
+    tessedit_char_whitelist:'0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ',
+    tessedit_pageseg_mode:'6'
+  });
+  const r = await worker.recognize(c);
+  const words = collectWords(r && r.data, [], new Set(), 0);
+  const cells = {};
+  for(const w of words){
+    const txt = String(w.text).replace(/[^0-9A-Z]/gi,'');
+    if(!txt) continue;
+    const mx=(w.bbox.x0+w.bbox.x1)/2, my=(w.bbox.y0+w.bbox.y1)/2;
+    const col = clamp(Math.floor((mx-GUT)/(TW+GUT)), 0, COLS-1);
+    const row = clamp(Math.floor((my-GUT)/(TH+GUT)), 0, Math.max(0,rows-1));
+    const idx = row*COLS+col;
+    const conf = w.conf||0;
+    if(!cells[idx] || conf > cells[idx].conf) cells[idx] = {t:txt, conf};
+  }
+  let best=null;
+  cands.forEach((p,i)=>{
+    const cell = cells[i];
+    if(!cell) return;
+    const sc = scoreWord(cell.t, S.target);
+    if(sc < 88) return;
+    const conf = clamp((sc/100)*0.6 + (cell.conf/100)*0.4, 0.35, 0.78);
+    const hit = { preBox:{cx:p.cx, cy:p.cy, s:p.s}, label:cell.t, conf, source:'ocr', score:sc-2 };
+    if(!best || hit.score>best.score || (hit.score===best.score && hit.conf>best.conf)) best = hit;
+  });
+  return best;
+}
+
+function pickBestWord(words, best, pre){
+  const hits = [];
+  for(const w of words){
+    const score = scoreWord(w.text, S.target);
+    if(score < 60) continue;
+    const bw = w.bbox.x1-w.bbox.x0, bh = w.bbox.y1-w.bbox.y0;
+    if(bw < 6 || bh < 8) continue;
+    const conf = clamp((score/100)*0.55 + ((w.conf||0)/100)*0.45, 0.3, 0.99);
+    hits.push({
+      box:{
+        x:(w.bbox.x0-pre.padx)*pre.sx, y:(w.bbox.y0-pre.pady)*pre.sy,
+        w:bw*pre.sx, h:bh*pre.sy
+      },
+      label:w.text, conf, source:'ocr', score
+    });
+  }
+  if(!hits.length) return best;
+  hits.sort((a,b)=> (b.score-a.score) || (b.conf-a.conf));
+  const top = hits[0];
+  top.alts = hits.filter(h=> h.score >= top.score-6 && h !== top).length;
+  if(!best || top.score>best.score || (top.score===best.score && top.conf>best.conf)) return top;
+  return best;
+}
+
+async function ocrDetect(frame){
+  const worker = await ensureOCR();
+  if(!worker) return null;
+  const pre = prepForOCR(frame);
+  let best = null;
+  const all = [];
+
+  /* pass 1 — uniform block mode reads a panel grid far better than sparse mode */
+  for(const psm of ['6','11']){
+    await worker.setParameters({
+      tessedit_char_whitelist:'0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ',
+      tessedit_pageseg_mode:psm
+    });
+    const ret = await worker.recognize(pre.canvas);
+    const raw = collectWords(ret && ret.data, [], new Set(), 0);
+    if(psm==='6') S.lastWords = raw.map(w=>({t:w.text, x:Math.round(w.bbox.x0), y:Math.round(w.bbox.y0),
+      w:Math.round(w.bbox.x1-w.bbox.x0), h:Math.round(w.bbox.y1-w.bbox.y0), c:Math.round(w.conf||0)}));
+    for(const w of raw) all.push(w);
+    best = pickBestWord(dropFragments(raw), best, pre);
+    if(best && best.score >= 80) return best;
+  }
+
+  /* pass 2 — read the glyph inside each round button */
+  const cands = candidateBoxes(all);
+  if(cands.length >= 3 && cands.length <= 42){
+    let hit = null;
+    try{ hit = await discRead(worker, pre, cands); }catch(e){ console.warn('disc pass failed', e); }
+    if(hit && (!best || hit.score >= best.score)){
+      return {
+        box:{
+          x:(hit.preBox.cx - hit.preBox.s/2 - pre.padx)*pre.sx,
+          y:(hit.preBox.cy - hit.preBox.s/2 - pre.pady)*pre.sy,
+          w:hit.preBox.s*pre.sx,
+          h:hit.preBox.s*pre.sy
+        },
+        label:hit.label, conf:hit.conf, source:'ocr', score:hit.score
+      };
+    }
+  }
+  return best;
+}
+
+/* ---------------- detection: vision API ---------------- */
+async function visionDetect(frame){
+  const W = 768, H = Math.round(768*frame.h/frame.w);
+  const c = document.createElement('canvas'); c.width=W; c.height=H;
+  c.getContext('2d').drawImage(frame.canvas,0,0,W,H);
+  const b64 = c.toDataURL('image/jpeg',0.85).split(',')[1];
+  const prompt = 'This photo may contain an elevator / lift control panel, keypad or a similar grid of buttons. '
+    + 'Locate the button or label that means "' + S.target + '". '
+    + 'Reply with ONLY compact JSON, no markdown: {"found":true,"label":"...","confidence":0.0,"bbox":[x0,y0,x1,y1]} '
+    + 'where bbox values are normalized 0-1 relative to image width and height, tightly around that single button. '
+    + 'If it is not visible, reply {"found":false}.';
+  const res = await fetch(S.vision.endpoint, {
+    method:'POST',
+    headers:{'Content-Type':'application/json','Authorization':'Bearer '+S.vision.key},
+    body: JSON.stringify({
+      model:S.vision.model,
+      temperature:0,
+      max_tokens:200,
+      messages:[{role:'user',content:[
+        {type:'text',text:prompt},
+        {type:'image_url',image_url:{url:'data:image/jpeg;base64,'+b64}}
+      ]}]
+    })
+  });
+  if(!res.ok) throw new Error('HTTP '+res.status+' from the vision model');
+  const j = await res.json();
+  const txt = (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '';
+  const m = txt.match(/\{[\s\S]*\}/);
+  if(!m) throw new Error('The vision model returned nothing usable');
+  const o = JSON.parse(m[0]);
+  if(!o || !o.found || !o.bbox || o.bbox.length!==4) return null;
+  const b = o.bbox.map(Number);
+  const box = {
+    x:clamp(b[0],0,1)*frame.w, y:clamp(b[1],0,1)*frame.h,
+    w:clamp(b[2]-b[0],0,1)*frame.w, h:clamp(b[3]-b[1],0,1)*frame.h
+  };
+  if(box.w<6 || box.h<6) return null;
+  return {box, label:(o.label||S.target), conf:clamp(Number(o.confidence)||0.82,0.3,0.99), source:'vision', score:100};
+}
+
+/* ---------------- detection orchestration ---------------- */
+function ensureBox(b){
+  b.x = clamp(b.x, 0, 1e6); b.y = clamp(b.y, 0, 1e6);
+  b.w = Math.max(10, b.w); b.h = Math.max(10, b.h);
+  b.x = Math.max(0, b.x); b.y = Math.max(0, b.y);
+  if(b.x + b.w > 640){ b.w = Math.max(10, 640 - b.x); }
+  return b;
+}
+function setLock(hit, frame){
+  let bw = Math.max(34, hit.box.w), bh = Math.max(34, hit.box.h);
+  const cx = hit.box.x + hit.box.w/2, cy = hit.box.y + hit.box.h/2;
+  bw *= 1.55; bh *= 1.55;                       // pad the box: nicer ring + better tracking patch
+  const box = ensureBox({x:cx-bw/2, y:cy-bh/2, w:bw, h:bh});
+  S.lock = {
+    box, label:hit.label, conf:hit.conf, source:hit.source,
+    alts: hit.alts||0,
+    patch: frame ? makePatch(frame.gray, frame.w, frame.h, box) : null,
+    lost:0, score:1, at:Date.now()
+  };
+  centerHint.style.opacity = 0;
+  renderHUD();
+}
+
+async function detectOnce(quiet, force){
+  if(!S.target){ if(!quiet) showToast('Say or type the button you need first'); return null; }
+  if(S.busy) return null;
+  if(!force && now() - S.lastDetectAt < 900) return null;
+  S.busy = true;
+  setChip(chipOcr,'Scanning…','warn');
+  let frame = null, hit = null;
+  try{
+    frame = grabFrame();
+    if(!frame) throw new Error('No camera frame yet');
+    if(S.vision.endpoint && S.vision.key){
+      try{ hit = await visionDetect(frame); }
+      catch(e){ console.warn('vision failed', e); showToast('Vision model failed — using the local scanner: '+errMsg(e), 3200); }
+    }
+    if(!hit){
+      try{ hit = await ocrDetect(frame); }
+      catch(e){ console.warn('ocr failed', e); showToast('Scanner unavailable: '+errMsg(e), 3600); }
+    }
+    if(hit){
+      setLock(hit, frame);
+      setChip(chipOcr, hit.source==='vision'? 'Vision ✓':'Scanner ✓', 'ok');
+      if(!quiet){
+        if(hit.alts) showToast('Found '+hit.alts+' similar buttons — if the glow is on the wrong one, use Tap to pinpoint.', 3600);
+        announce(hit);
+      }
+    }else{
+      S.lock = null;
+      centerHint.style.opacity = 1;
+      setChip(chipOcr, 'Not found', 'warn');
+      renderHUD();
+      if(!quiet) showToast('Could not find "'+S.target+'" in this frame — move closer, or use Tap to pinpoint.', 3800);
+    }
+    return hit;
+  }catch(e){
+    showToast(errMsg(e), 3000);
+    return null;
+  }finally{
+    S.busy = false;
+    S.lastDetectAt = now();
+  }
+}
+
+/* ---------------- overlay drawing ---------------- */
+function mediaLayout(){
+  const r = stage.getBoundingClientRect();
+  const src = activeSource();
+  const mw = src? src.w : 16, mh = src? src.h : 9;
+  const s = Math.min(r.width/mw, r.height/mh);
+  const dw = mw*s, dh = mh*s;
+  return {left:(r.width-dw)/2, top:(r.height-dh)/2, dw, dh, aw:640, ah:(A.height||480)};
+}
+function boxToCss(box){
+  const L = mediaLayout();
+  const kx = L.dw / ((A.width)||640);
+  const ky = L.dh / ((A.height)||480);
+  return {x:L.left + box.x*kx, y:L.top + box.y*ky, w:box.w*kx, h:box.h*ky};
+}
+function resizeOverlay(){
+  const r = stage.getBoundingClientRect();
+  const w = Math.max(2, Math.round(r.width*dpr)), h = Math.max(2, Math.round(r.height*dpr));
+  if(overlay.width!==w || overlay.height!==h){ overlay.width=w; overlay.height=h; }
+}
+function drawOverlay(){
+  resizeOverlay();
+  const W = overlay.width, H = overlay.height, c = octx;
+  c.setTransform(1,0,0,1,0,0);
+  c.clearRect(0,0,W,H);
+  const L = S.lock;
+  if(!L) return;
+  const GR = (GLOW[S.glow]||GLOW.red).join(',');
+
+  const b = boxToCss(L.box);
+  const x = b.x*dpr, y = b.y*dpr, w = b.w*dpr, h = b.h*dpr;
+  const cx = x + w/2, cy = y + h/2;
+  const t = now();
+  const pulse = 1 + 0.07*Math.sin(t/230);
+  // L.box is expanded ~1.55x for tracking; shrink it back so the ring hugs the button
+  const baseR = Math.max(w,h) / 1.55 * 0.62 * pulse;
+  const glowR = Math.max(26, baseR * 2.2);
+  const pad = Math.max(9*dpr, Math.min(w,h)*0.22);
+
+  /* dim everything except the target — the "spotlight" */
+  c.save();
+  const holeW = w + pad*2, holeH = h + pad*2;
+  const rr = Math.min(Math.min(w,h)*0.55 + pad*0.5, holeW/2, holeH/2);
+  c.beginPath();
+  c.rect(0,0,W,H);
+  /* hole subpath — built inline because roundRect() would reset the path */
+  c.moveTo(x-pad+rr, y-pad);
+  c.arcTo(x+w+pad, y-pad, x+w+pad, y+h+pad, rr);
+  c.arcTo(x+w+pad, y+h+pad, x-pad, y+h+pad, rr);
+  c.arcTo(x-pad, y+h+pad, x-pad, y-pad, rr);
+  c.arcTo(x-pad, y-pad, x+w+pad, y-pad, rr);
+  c.closePath();
+  c.fillStyle = 'rgba(4,6,10,0.58)';
+  c.fill('evenodd');
+  c.restore();
+
+  /* red glow — additive, so the button label stays readable under it */
+  c.save();
+  c.globalCompositeOperation = 'lighter';
+  const g = c.createRadialGradient(cx,cy,0,cx,cy,glowR);
+  g.addColorStop(0,'rgba('+GR+',0.18)');
+  g.addColorStop(0.42,'rgba('+GR+',0.20)');
+  g.addColorStop(0.62,'rgba('+GR+',0.30)');
+  g.addColorStop(0.82,'rgba('+GR+',0.10)');
+  g.addColorStop(1,'rgba('+GR+',0)');
+  c.fillStyle = g;
+  c.beginPath(); c.arc(cx,cy,glowR,0,Math.PI*2); c.fill();
+
+  /* pinpoint laser dot — small on purpose: the printed digit under it must stay legible */
+  const dotR = Math.max(1.2*dpr, baseR*0.07);
+  const coreR = Math.max(6*dpr, baseR*0.55);
+  const g2 = c.createRadialGradient(cx,cy,0,cx,cy,coreR);
+  g2.addColorStop(0,'rgba('+GR+',0.78)');
+  g2.addColorStop(0.22,'rgba('+GR+',0.52)');
+  g2.addColorStop(0.55,'rgba('+GR+',0.22)');
+  g2.addColorStop(1,'rgba('+GR+',0)');
+  c.fillStyle = g2;
+  c.beginPath(); c.arc(cx,cy,coreR,0,Math.PI*2); c.fill();
+  c.restore();
+  c.fillStyle = '#fff';
+  c.beginPath(); c.arc(cx,cy,dotR,0,Math.PI*2); c.fill();
+
+  /* ring */
+  c.save();
+  c.strokeStyle = 'rgba('+GR+',0.95)';
+  c.lineWidth = Math.max(1.6, 2.6*dpr);
+  c.beginPath(); c.arc(cx,cy,Math.max(12,baseR*0.92),0,Math.PI*2); c.stroke();
+  c.restore();
+
+  /* rotating dashed outer ring */
+  c.save();
+  c.translate(cx,cy);
+  c.rotate((t/1600)%(Math.PI*2));
+  c.strokeStyle = 'rgba('+GR+',0.55)';
+  c.lineWidth = Math.max(1, 1.6*dpr);
+  c.setLineDash([6*dpr, 9*dpr]);
+  c.beginPath(); c.arc(0,0,Math.max(18,baseR*1.28),0,Math.PI*2); c.stroke();
+  c.restore();
+
+  /* crosshair */
+  c.save();
+  c.strokeStyle = 'rgba(255,255,255,0.8)';
+  c.lineWidth = Math.max(1, 1.3*dpr);
+  const arm = Math.max(10, baseR*0.32), gap = Math.max(14, baseR*0.95);
+  const segs = [[-1,0],[1,0],[0,-1],[0,1]];
+  segs.forEach(s=>{
+    c.beginPath();
+    c.moveTo(cx + s[0]*gap, cy + s[1]*gap);
+    c.lineTo(cx + s[0]*(gap+arm), cy + s[1]*(gap+arm));
+    c.stroke();
+  });
+  c.restore();
+
+  /* label chip */
+  const label = (L.label||S.target||'').toUpperCase();
+  const fs = Math.max(11*dpr, Math.min(16*dpr, baseR*0.42));
+  c.save();
+  c.font = '700 '+fs+'px ui-monospace,Menlo,Consolas,monospace';
+  const tw = c.measureText(label).width;
+  const chipW = tw + fs*1.5, chipH = fs*1.9;
+  let chipX = cx - chipW/2, chipY = y - pad*0.35 - chipH;
+  if(chipY < 6*dpr) chipY = y + h + pad*0.35;
+  chipX = clamp(chipX, 6*dpr, W - chipW - 6*dpr);
+  roundRect(c, chipX, chipY, chipW, chipH, chipH*0.42);
+  c.fillStyle = 'rgba('+GR+',0.96)';
+  c.fill();
+  c.fillStyle = '#fff';
+  c.textAlign='center'; c.textBaseline='middle';
+  c.fillText(label, chipX+chipW/2, chipY+chipH/2+fs*0.06);
+  c.restore();
+
+  /* confidence tick — sits beside the chip so it never covers the button */
+  const conf = Math.round((L.conf||0)*100);
+  const confTxt = conf+'%  '+(L.source||'');
+  c.save();
+  c.font = '600 '+Math.max(9*dpr, fs*0.7)+'px ui-monospace,Menlo,Consolas,monospace';
+  c.fillStyle = 'rgba(255,255,255,0.78)';
+  const cw = c.measureText(confTxt).width;
+  let cxTxt = chipX + chipW + 7*dpr, cAlign = 'left';
+  if(cxTxt + cw > W - 5*dpr){ cxTxt = chipX - 7*dpr; cAlign = 'right'; }
+  if(cAlign==='right' && cxTxt - cw < 5*dpr){ cxTxt = cx; cAlign = 'center'; }
+  const bgPadX = 5*dpr, bgH = fs*1.35;
+  const bgX = cAlign==='left'? cxTxt - bgPadX : (cAlign==='right'? cxTxt - cw - bgPadX : cxTxt - cw/2 - bgPadX);
+  c.fillStyle = 'rgba(6,8,12,0.66)';
+  roundRect(c, bgX, chipY + chipH/2 - bgH/2, cw + bgPadX*2, bgH, bgH*0.4);
+  c.fill();
+  c.fillStyle = 'rgba(255,255,255,0.85)';
+  c.textAlign = cAlign; c.textBaseline = 'middle';
+  c.fillText(confTxt, cxTxt, chipY + chipH/2);
+  c.restore();
+}
+
+/* ---------------- HUD ---------------- */
+function renderHUD(){
+  hudTarget.textContent = S.target || '—';
+  const L = S.lock;
+  if(!L){
+    hudSrc.textContent = '';
+    hudPx.textContent = '—';
+    hudNorm.textContent = '—';
+    hudAim.textContent = '—';
+    return;
+  }
+  const b = L.box;
+  const cx = b.x + b.w/2, cy = b.y + b.h/2;
+  const u = cx/A.width, v = cy/A.height;
+  const halfH = Math.tan(S.hfov*Math.PI/360);
+  const halfV = halfH*(A.height/A.width);
+  const pan = Math.atan((u-0.5)*2*halfH)*180/Math.PI;
+  const tilt = Math.atan((0.5-v)*2*halfV)*180/Math.PI;
+
+  const sameLabel = (String(L.label||'').toUpperCase() === String(S.target||'').toUpperCase());
+  hudSrc.innerHTML = (sameLabel? '' : '<span class="r">'+((L.label||'').toUpperCase())+'</span> · ')
+    + (L.source==='vision'?'vision':(L.source==='ocr'?'ocr':'manual'))
+    + ' · ' + Math.round((L.conf||0)*100) + '%'
+    + (L.lost>0? ' · re-acquiring':'');
+  hudPx.textContent = Math.round(cx)+', '+Math.round(cy)+' px  ('+A.width+'×'+A.height+')';
+  hudNorm.textContent = 'u '+u.toFixed(3)+'  v '+v.toFixed(3);
+  hudAim.textContent = (pan>=0?'+':'')+pan.toFixed(1)+'° / '+(tilt>=0?'+':'')+tilt.toFixed(1)+'°';
+
+  S.last = {
+    target:S.target, label:L.label, source:L.source||'manual',
+    confidence:Number((L.conf||0).toFixed(3)),
+    frame:{w:A.width, h:A.height},
+    box:{x:Math.round(b.x), y:Math.round(b.y), w:Math.round(b.w), h:Math.round(b.h)},
+    center:{x:Math.round(cx), y:Math.round(cy)},
+    normalized:{u:Number(u.toFixed(4)), v:Number(v.toFixed(4))},
+    angle:{pan:Number(pan.toFixed(2)), tilt:Number(tilt.toFixed(2)), hfov:S.hfov},
+    at:new Date().toISOString()
+  };
+}
+
+/* ---------------- render loop ---------------- */
+let lastTick = 0;
+function loop(ts){
+  requestAnimationFrame(loop);
+  if(ts - lastTick < 70){ return; }
+  lastTick = ts;
+  if(!S.frozen){
+    const f = grabFrame();
+    if(f && S.lock) track(f.gray, f.w, f.h);
+    /* Tracking lost (hand shake, someone walking past) or no lock yet: keep re-scanning on a
+       2.5 s cadence. The lock is *not* dropped first, so a failed re-scan cannot leave the
+       app permanently blind to the target. */
+    if(f && S.autoRescan && !S.busy && S.target && now() - S.lastDetectAt > 2500
+       && (!S.lock || S.lock.lost > 5)){
+      detectOnce(true, true);
+    }
+  }
+  drawOverlay();
+}
+requestAnimationFrame(loop);
+
+/* ---------------- speech out ---------------- */
+function bearing(u,v){
+  const hz = u<0.4? 'left' : (u>0.6? 'right':'centre');
+  const vt = v<0.4? 'upper' : (v>0.6? 'lower':'middle');
+  return vt + ' ' + hz;
+}
+function speak(text){
+  if(!S.voiceFeedback || !window.speechSynthesis) return;
+  try{
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = S.lang; u.rate = 1.05;
+    speechSynthesis.speak(u);
+  }catch(e){}
+}
+function announce(hit){
+  const b = hit.box;
+  const u = (b.x + b.w/2)/A.width, v = (b.y + b.h/2)/A.height;
+  speak('Button ' + (hit.label||S.target) + ' is ' + bearing(u,v) + ' of the panel.');
+}
+
+/* ---------------- speech in ---------------- */
+let recog = null, recogShouldRun = false;
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+function initRecog(){
+  if(!SR) return null;
+  if(recog) return recog;
+  recog = new SR();
+  recog.continuous = true;
+  recog.interimResults = true;
+  recog.lang = S.lang;
+  recog.onstart = ()=>{ setChip(chipMic,'Listening','ok'); };
+  recog.onend = ()=>{
+    if(recogShouldRun){ try{ recog.start(); }catch(e){} }
+    else setChip(chipMic,'Voice off','');
+  };
+  recog.onerror = (e)=>{
+    if(e.error==='not-allowed' || e.error==='service-not-allowed'){
+      recogShouldRun = false; setMicUI(false);
+      setChip(chipMic,'Mic blocked','bad');
+      showToast('Microphone permission denied — type the button instead.');
+    }
+  };
+  recog.onresult = (ev)=>{
+    let interim='', fin='';
+    for(let i=ev.resultIndex;i<ev.results.length;i++){
+      const r = ev.results[i];
+      if(r.isFinal) fin += r[0].transcript;
+      else interim += r[0].transcript;
+    }
+    heard.textContent = (fin||interim||'').slice(0,64);
+    if(fin){
+      const t = normalizeTarget(fin);
+      if(t){ setTarget(t, true); }
+    }
+  };
+  return recog;
+}
+function setMicUI(on){
+  S.listening = on;
+  btnMic.classList.toggle('on', on);
+  if(!on) heard.textContent='';
+}
+function toggleMic(){
+  if(!SR) return showToast('This browser has no speech recognition — type the button instead.');
+  recog = initRecog();
+  recogShouldRun = !recogShouldRun;
+  if(recogShouldRun){
+    try{ recog.start(); }catch(e){}
+    setMicUI(true);
+    showToast('Listening — try “where is elevator button 2”', 2200);
+  }else{
+    try{ recog.stop(); }catch(e){}
+    setMicUI(false);
+  }
+}
+
+/* ---------------- target setting ---------------- */
+function setTarget(t, fromVoice){
+  // a lock from the previous target must not linger as if it were the new one
+  if(S.lock && String(S.lock.label||'').toUpperCase() !== String(t).toUpperCase()) S.lock = null;
+  S.target = t;
+  targetVal.textContent = t || '—';
+  renderHUD();
+  if(fromVoice) heard.textContent = '“'+t+'”';
+  S.lastDetectAt = 0;              // a new request must not wait behind the previous scan
+  detectOnce(false);
+}
+
+/* ---------------- manual tap calibration ---------------- */
+let teachArmed = false;
+function armTeach(){
+  teachArmed = !teachArmed;
+  $('btnTeach').classList.toggle('on', teachArmed);
+  if(teachArmed) showToast('Tap the button on screen to lock onto it', 3000);
+}
+function onStageTap(ev){
+  if(!teachArmed) return;
+  const r = stage.getBoundingClientRect();
+  const L = mediaLayout();
+  const px = (ev.clientX - r.left - L.left);
+  const py = (ev.clientY - r.top - L.top);
+  if(px<0||py<0||px>L.dw||py>L.dh) return;
+  const frame = grabFrame();
+  if(!frame) return showToast('No camera frame yet');
+  const ax = px * (frame.w/L.dw), ay = py * (frame.h/L.dh);
+  const side = Math.max(26, Math.min(frame.w, frame.h)*0.075);
+  setLock({box:{x:ax-side/2, y:ay-side/2, w:side, h:side}, label:S.target||'?', conf:0.99, source:'manual'}, frame);
+  if(!S.target){ S.target='?'; targetVal.textContent='?'; }
+  teachArmed = false;
+  $('btnTeach').classList.remove('on');
+  showToast('Locked — the glow will follow it as the camera moves', 2400);
+  speak('Target locked');
+}
+
+/* ---------------- freeze ---------------- */
+function toggleFreeze(){
+  if(S.frozen){
+    S.frozen = false;
+    syncMediaVisibility();
+    $('btnFreeze').classList.remove('on');
+    $('btnFreeze').textContent='Freeze frame';
+    if(S.demo) demoCanvas.classList.remove('hidden');
+  }else{
+    const src = activeSource();
+    if(!src) return showToast('No camera frame yet');
+    stillCanvas.width = src.w; stillCanvas.height = src.h;
+    try{ stillCanvas.getContext('2d').drawImage(src.el,0,0,src.w,src.h); }catch(e){}
+    S.frozen = true;
+    syncMediaVisibility();
+    $('btnFreeze').classList.add('on');
+    $('btnFreeze').textContent='Resume live';
+    showToast('Frame frozen — take your time tapping or typing', 1800);
+  }
+}
+
+/* ---------------- demo panel ---------------- */
+/* Matches the elevator in the Lumière Vision deck: ten floor buttons in two
+   columns, bold digits on a clean light plate, door open/close and alarm. */
+function buildDemoPanel(){
+  const W=1024, H=800;
+  demoCanvas.width=W; demoCanvas.height=H;
+  const c = demoCanvas.getContext('2d');
+
+  // wall
+  const wall = c.createLinearGradient(0,0,0,H);
+  wall.addColorStop(0,'#e7e3da'); wall.addColorStop(0.55,'#dad5ca'); wall.addColorStop(1,'#c9c4ba');
+  c.fillStyle = wall; c.fillRect(0,0,W,H);
+  c.fillStyle='rgba(255,255,255,0.05)';
+  for(let i=0;i<70;i++){ c.fillRect(0, Math.random()*H, W, 1); }
+
+  // plate
+  const px=252, py=30, pw=520, ph=740;
+  c.save();
+  c.shadowColor='rgba(60,52,40,0.35)'; c.shadowBlur=44; c.shadowOffsetY=18;
+  const plate = c.createLinearGradient(px,py,px+pw,py+ph);
+  plate.addColorStop(0,'#fbfcfd'); plate.addColorStop(0.35,'#e3e6ea');
+  plate.addColorStop(0.62,'#f1f3f6'); plate.addColorStop(1,'#c9cdd4');
+  c.fillStyle = plate;
+  roundRect(c,px,py,pw,ph,28); c.fill();
+  c.restore();
+
+  // brushed lines
+  for(let i=0;i<520;i++){
+    const y = py+Math.random()*ph;
+    c.strokeStyle = 'rgba(255,255,255,'+(Math.random()*0.10).toFixed(3)+')';
+    c.lineWidth = 1;
+    c.beginPath(); c.moveTo(px+10,y); c.lineTo(px+pw-10,y); c.stroke();
+  }
+  // bevel
+  c.strokeStyle='rgba(255,255,255,0.7)'; c.lineWidth=2;
+  roundRect(c,px+3,py+3,pw-6,ph-6,26); c.stroke();
+  c.strokeStyle='rgba(0,0,0,0.12)'; c.lineWidth=1.5;
+  roundRect(c,px+1,py+1,pw-2,ph-2,28); c.stroke();
+
+  // direction display (arrow only — a number here would compete with the buttons)
+  const dx=px+130, dy=py+34, dw=pw-260, dh=62;
+  c.fillStyle='#121418'; roundRect(c,dx,dy,dw,dh,9); c.fill();
+  c.strokeStyle='rgba(0,0,0,0.3)'; c.lineWidth=2; roundRect(c,dx-3,dy-3,dw+6,dh+6,11); c.stroke();
+  c.fillStyle='#ff3b46';
+  c.beginPath();
+  c.moveTo(dx+dw/2, dy+15); c.lineTo(dx+dw/2+17, dy+dh-13); c.lineTo(dx+dw/2-17, dy+dh-13);
+  c.closePath(); c.fill();
+
+  // floor buttons: two columns, five rows — 1,3,5,7,9 | 2,4,6,8,10
+  const r=36, gy=112, gy0 = py + 150;
+  const cxL = px + 150, cxR = px + 370;
+  const left=['1','3','5','7','9'], right=['2','4','6','8','10'];
+  c.textBaseline='middle';
+  for(let i=0;i<5;i++){
+    drawButton(c, cxL, gy0 + i*gy, r, left[i], false);
+    drawButton(c, cxR, gy0 + i*gy, r, right[i], false);
+  }
+
+  // door open / alarm / door close
+  const cy = py + 690;
+  drawButton(c, px+118, cy, 25, '', false);
+  c.fillStyle='#4a505c';
+  c.beginPath(); c.moveTo(px+118-9,cy); c.lineTo(px+118+2,cy-11); c.lineTo(px+118+2,cy+11); c.closePath(); c.fill();
+  c.beginPath(); c.moveTo(px+118+3,cy); c.lineTo(px+118+14,cy-11); c.lineTo(px+118+14,cy+11); c.closePath(); c.fill();
+
+  drawButton(c, px+pw/2, cy, 22, '', false);
+  c.fillStyle='#c8202f';
+  c.beginPath();
+  c.moveTo(px+pw/2-10, cy+3); c.quadraticCurveTo(px+pw/2, cy-14, px+pw/2+10, cy+3); c.closePath(); c.fill();
+  c.fillRect(px+pw/2-11, cy+5, 22, 3);
+
+  drawButton(c, px+pw-118, cy, 25, '', false);
+  c.fillStyle='#4a505c';
+  c.beginPath(); c.moveTo(px+pw-118-14,cy); c.lineTo(px+pw-118-3,cy-11); c.lineTo(px+pw-118-3,cy+11); c.closePath(); c.fill();
+  c.beginPath(); c.moveTo(px+pw-118-2,cy); c.lineTo(px+pw-118+9,cy-11); c.lineTo(px+pw-118+9,cy+11); c.closePath(); c.fill();
+
+  c.fillStyle='#7c828d'; c.font='600 11px ui-sans-serif,system-ui,sans-serif';
+  c.textAlign='center';
+  c.fillText('DOOR', px+118, cy+42);
+  c.fillText('ALARM', px+pw/2, cy+40);
+  c.fillText('DOOR', px+pw-118, cy+42);
+
+  // vignette so it reads as a photographed panel
+  const vg = c.createRadialGradient(W/2,H/2,H*0.25, W/2,H/2,H*0.95);
+  vg.addColorStop(0,'rgba(0,0,0,0)'); vg.addColorStop(1,'rgba(0,0,0,0.18)');
+  c.fillStyle=vg; c.fillRect(0,0,W,H);
+}
+function drawButton(c, cx, cy, r, label, lit){
+  // recess shadow
+  c.beginPath(); c.arc(cx, cy, r+4, 0, Math.PI*2);
+  c.fillStyle = 'rgba(0,0,0,0.13)'; c.fill();
+
+  // face
+  const face = c.createRadialGradient(cx-r*0.3, cy-r*0.45, r*0.15, cx, cy, r*1.05);
+  if(lit){ face.addColorStop(0,'#ff9aa4'); face.addColorStop(0.55,'#e01f2d'); face.addColorStop(1,'#8f0b14'); }
+  else { face.addColorStop(0,'#ffffff'); face.addColorStop(0.68,'#f2f4f6'); face.addColorStop(0.9,'#dfe3e8'); face.addColorStop(1,'#c8cdd5'); }
+  c.fillStyle = face;
+  c.beginPath(); c.arc(cx,cy,r,0,Math.PI*2); c.fill();
+
+  // rim
+  c.strokeStyle = lit? 'rgba(255,255,255,0.35)' : 'rgba(255,255,255,0.95)';
+  c.lineWidth = 1.6; c.beginPath(); c.arc(cx,cy,r-0.9,0,Math.PI*2); c.stroke();
+  c.strokeStyle = 'rgba(0,0,0,0.16)'; c.lineWidth = 1;
+  c.beginPath(); c.arc(cx,cy,r+1.1,0,Math.PI*2); c.stroke();
+
+  // label — bold, high contrast, as the deck calls for
+  if(label){
+    c.fillStyle = lit? '#fff' : '#111418';
+    const fs = label.length>2? r*0.58 : (label.length>1? r*0.78 : r*0.95);
+    c.font = '800 '+fs+'px ui-sans-serif,system-ui,"Noto Sans",sans-serif';
+    c.textAlign='center'; c.textBaseline='middle';
+    c.fillText(label, cx, cy+fs*0.04);
+  }
+}
+function toggleDemo(){
+  S.demo = !S.demo;
+  $('btnDemo').classList.toggle('on', S.demo);
+  $('btnDemo').textContent = S.demo? 'Use camera' : 'Demo panel';
+  S.lock = null;
+  if(S.demo){
+    if(!S.demoBuilt){ buildDemoPanel(); S.demoBuilt = true; }
+    S.frozen = false;
+    $('btnFreeze').classList.remove('on'); $('btnFreeze').textContent='Freeze frame';
+    setChip(chipCam,'Demo panel','warn');
+    showToast('Demo elevator panel — say “button 7” or use Tap to pinpoint', 3600);
+  }else{
+    setChip(chipCam, camStream? 'Camera ✓':'Camera', camStream? 'ok':'');
+    if(!camStream) initCamera();
+  }
+  syncMediaVisibility();
+  drawOverlay();
+}
+
+/* ---------------- copy ---------------- */
+async function copyCoords(){
+  if(!S.last) return showToast('Nothing located yet');
+  const txt = JSON.stringify(S.last, null, 2);
+  try{
+    await navigator.clipboard.writeText(txt);
+    showToast('Coordinates copied as JSON');
+  }catch(e){
+    showToast('Copy blocked by the browser. Result: '+txt.replace(/\s+/g,' ').slice(0,120), 5000);
+  }
+}
+
+/* ---------------- settings sheet ---------------- */
+function openSettings(){
+  $('selLang').value = S.lang;
+  $('inEndpoint').value = S.vision.endpoint||'';
+  $('inKey').value = S.vision.key||'';
+  $('inModel').value = S.vision.model||'gpt-4o-mini';
+  $('inFov').value = S.hfov||60;
+  $('swVoice').classList.toggle('on', S.voiceFeedback);
+  $('swAuto').classList.toggle('on', S.autoRescan);
+  $('swBig').classList.toggle('on', S.bigText);
+  $('selGlow').value = S.glow;
+  $('sheetSettings').classList.add('show');
+}
+function closeSettings(){ $('sheetSettings').classList.remove('show'); }
+
+/* ---------------- wiring ---------------- */
+$('form').addEventListener('submit', e=>{
+  e.preventDefault();
+  const v = $('textInput').value;
+  const t = normalizeTarget(v);
+  if(!t) return showToast('Type a button, e.g. 7 / 12 / G');
+  setTarget(t, false);
+  $('textInput').blur();
+});
+btnMic.addEventListener('click', toggleMic);
+$('btnScan').addEventListener('click', ()=>{ S.lastDetectAt = 0; detectOnce(false); });
+$('btnTeach').addEventListener('click', armTeach);
+$('btnFreeze').addEventListener('click', toggleFreeze);
+$('btnTorch').addEventListener('click', toggleTorch);
+$('btnDemo').addEventListener('click', toggleDemo);
+$('btnSettings').addEventListener('click', openSettings);
+$('btnCopy').addEventListener('click', copyCoords);
+$('btnClear').addEventListener('click', ()=>{
+  S.target=null; S.lock=null; targetVal.textContent='—'; centerHint.style.opacity=1; renderHUD();
+  showToast('Cleared', 1600);
+});
+stage.addEventListener('click', onStageTap);
+$('btnSettingsClose').addEventListener('click', closeSettings);
+$('btnSettingsSave').addEventListener('click', ()=>{
+  S.lang = $('selLang').value;
+  S.vision.endpoint = $('inEndpoint').value.trim();
+  S.vision.key = $('inKey').value.trim();
+  S.vision.model = $('inModel').value.trim() || 'gpt-4o-mini';
+  const fov = parseInt($('inFov').value,10);
+  S.hfov = (fov>=10 && fov<=160)? fov : 60;
+  S.glow = $('selGlow').value || 'red';
+  S.bigText = $('swBig').classList.contains('on');
+  document.body.classList.toggle('bigtext', S.bigText);
+  if(recog) recog.lang = S.lang;
+  saveSettings();
+  closeSettings();
+  renderHUD();
+  showToast('Settings saved', 1500);
+});
+$('swVoice').addEventListener('click', ()=>{
+  S.voiceFeedback = !S.voiceFeedback;
+  $('swVoice').classList.toggle('on', S.voiceFeedback);
+});
+$('swAuto').addEventListener('click', ()=>{
+  S.autoRescan = !S.autoRescan;
+  $('swAuto').classList.toggle('on', S.autoRescan);
+});
+$('swBig').addEventListener('click', ()=>{
+  S.bigText = !S.bigText;
+  $('swBig').classList.toggle('on', S.bigText);
+  document.body.classList.toggle('bigtext', S.bigText);
+  saveSettings();
+});
+$('selGlow').addEventListener('change', ()=>{ S.glow = $('selGlow').value; drawOverlay(); });
+$('btnStart').addEventListener('click', ()=>{
+  $('help').style.display='none';
+  if(!camStream) initCamera();
+});
+window.addEventListener('resize', ()=>{ resizeOverlay(); drawOverlay(); });
+
+/* ---------------- boot ---------------- */
+syncMediaVisibility();
+setChip(chipMic, SR? 'Voice' : 'No speech API', SR? '' : 'warn');
+document.body.classList.toggle('bigtext', !!S.bigText);
+if(!SR) btnMic.style.opacity = '.45';
+drawOverlay();
+
+// auto-start camera on first user gesture anywhere (permission prompts need it on iOS)
+let started = false;
+function autoStart(){
+  if(started) return; started = true;
+  initCamera();
+}
+document.addEventListener('click', autoStart, {once:true});
+document.addEventListener('touchstart', autoStart, {once:true, passive:true});
+setTimeout(()=>{ if(!camStream && !S.demo) initCamera(); }, 700);
+
+/* small debug/automation hook (also handy for driving an external laser on a rig) */
+window.Lumiere = {
+  state:S,
+  target:setTarget,
+  scan:()=>{ S.lastDetectAt = 0; return detectOnce(false); },
+  lock:()=>S.last,
+  parse:normalizeTarget,
+  /* frames + the exact bitmap handed to the OCR engine (for calibration on a rig) */
+  frameData:()=>{ const f=grabFrame(); return f? f.canvas.toDataURL('image/png') : null; },
+  prepData:()=>{ const f=grabFrame(); return f? prepForOCR(f).canvas.toDataURL('image/png') : null; }
+};
+
+})();
+</script>
+</body>
+</html>
